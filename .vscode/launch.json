@@ -28,14 +28,14 @@
       "module": "celery",
       "args": [
         "-A",
-        "app.tasks.celery_app",
+        "app.worker.celery_app",
         "worker",
         "--loglevel=info",
         "--pool=solo"
       ],
-      "cwd": "${workspaceFolder}/apps/network_worker/src",
+      "cwd": "${workspaceFolder}/apps/core_backend",
       "env": {
-        "PYTHONPATH": "${workspaceFolder}/apps/network_worker/src"
+        "PYTHONPATH": "${workspaceFolder}/apps/core_backend"
       },
       "justMyCode": true
     },
@@ -46,13 +46,13 @@
       "module": "celery",
       "args": [
         "-A",
-        "app.tasks.celery_app",
+        "app.worker.celery_app",
         "beat",
         "--loglevel=info"
       ],
-      "cwd": "${workspaceFolder}/apps/network_worker/src",
+      "cwd": "${workspaceFolder}/apps/core_backend",
       "env": {
-        "PYTHONPATH": "${workspaceFolder}/apps/network_worker/src"
+        "PYTHONPATH": "${workspaceFolder}/apps/core_backend"
       },
       "justMyCode": true
     },
@@ -73,22 +73,6 @@
       "justMyCode": false
     },
     {
-      "name": "Pytest: Network Worker",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "pytest",
-      "args": [
-        "app/tests",
-        "-v"
-      ],
-      "cwd": "${workspaceFolder}/apps/network_worker/src",
-      "env": {
-        "PYTHONPATH": "${workspaceFolder}/apps/network_worker/src"
-      },
-      "console": "integratedTerminal",
-      "justMyCode": false
-    },
-    {
       "name": "Pytest: Current File",
       "type": "debugpy",
       "request": "launch",
@@ -99,7 +83,7 @@
       ],
       "cwd": "${workspaceFolder}",
       "env": {
-        "PYTHONPATH": "${workspaceFolder}/apps/core_backend:${workspaceFolder}/apps/network_worker/src"
+        "PYTHONPATH": "${workspaceFolder}/apps/core_backend"
       },
       "console": "integratedTerminal",
       "justMyCode": false

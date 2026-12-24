@@ -102,12 +102,13 @@ services:
       timeout: 3s
       retries: 5
 
+  # Same image as the API, different command (ADR-006)
   celery-worker:
     build:
-      context: ../../apps/network_worker
+      context: ../../apps/core_backend
       dockerfile: Dockerfile
-    working_dir: /workspace/apps/network_worker/src
-    command: celery -A app.tasks.celery_app worker --loglevel=info
+    working_dir: /workspace/apps/core_backend
+    command: celery -A app.worker.celery_app worker --loglevel=info
     volumes:
       - ../..:/workspace
     environment:
@@ -121,29 +122,45 @@ services:
       TIMESCALE_USER: ${TIMESCALE_USER}
       TIMESCALE_PASSWORD: ${TIMESCALE_PASSWORD}
       TIMESCALE_DB: ${TIMESCALE_DB}
+
+      REDIS_HOST: redis
     depends_on:
       redis:
         condition: service_healthy
       postgres:
+        condition: service_healthy
+      timescale:
         condition: service_healthy
     networks:
       - sotp_network
 
   celery-beat:
     build:
-      context: ../../apps/network_worker
+      context: ../../apps/core_backend
       dockerfile: Dockerfile
-    working_dir: /workspace/apps/network_worker/src
-    command: celery -A app.tasks.celery_app beat --loglevel=info
+    working_dir: /workspace/apps/core_backend
+    command: celery -A app.worker.celery_app beat --loglevel=info --schedule=/tmp/celerybeat-schedule
     volumes:
       - ../..:/workspace
     environment:
+      POSTGRES_HOST: postgres
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+
       TIMESCALE_HOST: timescale
       TIMESCALE_PORT: "5432"
+      TIMESCALE_USER: ${TIMESCALE_USER}
+      TIMESCALE_PASSWORD: ${TIMESCALE_PASSWORD}
+      TIMESCALE_DB: ${TIMESCALE_DB}
+
+      REDIS_HOST: redis
     depends_on:
       redis:
         condition: service_healthy
       postgres:
+        condition: service_healthy
+      timescale:
         condition: service_healthy
     networks:
       - sotp_network

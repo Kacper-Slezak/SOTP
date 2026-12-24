@@ -1,6 +1,6 @@
 # ADR-003: Celery + Redis for network collectors
 
-- **Status:** Accepted
+- **Status:** Accepted; collectors moved to `core_backend` by [ADR-006](0006-one-image-for-api-worker-beat.md)
 - **Date:** 2026-10-12
 - **Deciders:** Kacper Ślęzak
 

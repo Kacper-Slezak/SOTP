@@ -18,8 +18,7 @@
   },
   "python.analysis.autoSearchPaths": true,
   "python.analysis.extraPaths": [
-    "${workspaceFolder}/apps/core_backend",
-    "${workspaceFolder}/apps/network_worker/src"
+    "${workspaceFolder}/apps/core_backend"
   ],
 
   // Frontend Configuration (Prettier + ESLint)

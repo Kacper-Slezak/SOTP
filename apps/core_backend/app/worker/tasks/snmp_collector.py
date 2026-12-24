@@ -1,14 +1,11 @@
 import asyncio
-import datetime
+from datetime import UTC, datetime
 
 import pysnmp.hlapi.v3arch.asyncio as snmp
 from app.core.config import Config
-
-# Worker imports (app.db and app.models paths)
-from app.db.postgres_session import get_postgres_session
-from app.db.timescaleDB_session import get_timescale_session
 from app.models.device import Device
 from app.models.metric import DeviceMetric
+from app.worker.db import postgres_session, timescale_session
 from celery import shared_task
 from sqlalchemy import select
 
@@ -21,9 +18,13 @@ OIDS = {
 }
 
 
+def has_snmp_credentials() -> bool:
+    return all([Config.SNMP_USER, Config.SNMP_AUTH, Config.SNMP_PRIV])
+
+
 async def _snmp_get_all_async(target):
     results = {}
-    if not all([Config.SNMP_USER, Config.SNMP_AUTH, Config.SNMP_PRIV]):
+    if not has_snmp_credentials():
         return results
 
     auth_data = snmp.UsmUserData(
@@ -57,43 +58,51 @@ def snmp_get_all(target):
     return asyncio.run(_snmp_get_all_async(target))
 
 
-async def get_active_devices():
-    async with get_postgres_session() as session:
-        result = await session.execute(select(Device).where(Device.is_active is True))
-        return result.scalars().all()
+def get_active_devices() -> list[Device]:
+    with postgres_session() as session:
+        return list(
+            session.scalars(
+                select(Device).where(
+                    Device.is_active.is_(True), Device.deleted_at.is_(None)
+                )
+            )
+        )
 
 
-async def save_metrics(device_id: int, data: dict):
-    async with get_timescale_session() as session:
-        now = datetime.datetime.utcnow()
-        for metric_name, value in data.items():
+def save_metrics(device_id: int, data: dict) -> None:
+    now = datetime.now(UTC)
+    with timescale_session() as session:
+        for metric_name, raw_value in data.items():
             try:
-                metric = DeviceMetric(
+                value = float(raw_value)
+            except ValueError:
+                continue  # e.g. "No Such Object" for an OID the device lacks
+            session.add(
+                DeviceMetric(
+                    time=now,
                     device_id=device_id,
                     metric_name=metric_name,
-                    value=float(value),
-                    timestamp=now,
+                    value=value,
                 )
-                session.add(metric)
-            except ValueError:
-                pass
+            )
 
 
 # --- CELERY TASKS ---
 
 
 @shared_task(name="snmp.collect_single_device")
-def collect_device_snmp(device_id, ip_address):
+def collect_device_snmp(device_id: int, ip_address: str) -> None:
     data = snmp_get_all(ip_address)
     if data:
-        asyncio.run(save_metrics(device_id, data))
+        save_metrics(device_id, data)
 
 
 @shared_task(name="snmp.schedule_all_scans")
-def schedule_all_snmp():
-    try:
-        devices = asyncio.run(get_active_devices())
-        for dev in devices:
-            collect_device_snmp.delay(dev.id, dev.ip_address)
-    except Exception as e:
-        print(f"SNMP Dispatcher error: {str(e)}")
+def schedule_all_snmp() -> str:
+    if not has_snmp_credentials():
+        return "SNMP credentials not configured, skipping."
+
+    devices = get_active_devices()
+    for device in devices:
+        collect_device_snmp.delay(device.id, device.ip_address)
+    return f"Scheduled {len(devices)} SNMP polls."

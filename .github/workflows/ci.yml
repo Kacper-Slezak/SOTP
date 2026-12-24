@@ -37,7 +37,7 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      # --- PYTHON SECURITY (Backend & Worker) ---
+      # --- PYTHON SECURITY (API & worker) ---
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
@@ -81,13 +81,6 @@ jobs:
           export PYTHONPATH=$(pwd)/apps/core_backend
           python -m pytest apps/core_backend/tests/ --cov=apps/core_backend/app --cov-report=xml --cov-report=term
           echo "exit_code=$?" >> $GITHUB_OUTPUT
-      - name: Run network_worker tests
-        id: pytest_worker
-        continue-on-error: true
-        run: |
-          export PYTHONPATH=$(pwd)/apps/network_worker/src
-          python -m pytest apps/network_worker/src/app/tests/ --cov-report=term
-          echo "exit_code=$?" >> $GITHUB_OUTPUT
 
       # --- FRONTEND TESTS ---
       - name: Set up Node.js
@@ -112,7 +105,7 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      # 1. CORE BACKEND
+      # 1. CORE BACKEND (API, worker and beat)
       - name: Build Core Backend Image
         uses: docker/build-push-action@v5
         with:
@@ -129,15 +122,6 @@ jobs:
           file: ./apps/web_frontend/Dockerfile
           push: false
           tags: sotp-frontend:ci-${{ github.sha }}
-
-      # 3. NETWORK WORKER
-      - name: Build Network Worker Image
-        uses: docker/build-push-action@v5
-        with:
-          context: ./apps/network_worker
-          file: ./apps/network_worker/Dockerfile
-          push: false
-          tags: sotp-worker:ci-${{ github.sha }}
 
   notify_on_push:
     name: Discord Notification

@@ -163,15 +163,10 @@ SOTP/
 │   │   │   ├── db/            # Session factories, dependencies
 │   │   │   ├── models/        # SQLAlchemy models (User, Device, Metric, ...)
 │   │   │   ├── schemas/       # Pydantic request/response schemas
-│   │   │   └── services/      # DeviceService, PingService, (VaultService)
+│   │   │   ├── services/      # DeviceService, PingService, (VaultService)
+│   │   │   └── worker/        # Celery app, Beat schedule, ICMP + SNMP tasks
 │   │   ├── alembic/           # Migrations — separate branches for PG and TimescaleDB
 │   │   └── tests/             # Unit + integration tests (pytest)
-│   │
-│   ├── network_worker/        # Standalone Celery service for collectors
-│   │   └── src/app/
-│   │       ├── tasks/         # monitoring_tasks.py (ICMP), snmp_collector.py
-│   │       ├── celery/        # Celery app config, Beat schedule
-│   │       └── tests/         # Worker unit + integration tests
 │   │
 │   ├── web_frontend/          # Next.js 15 application
 │   │   └── src/
@@ -301,7 +296,7 @@ Full API reference is at `http://localhost:8000/docs` when the stack is running,
 ### Completed
 
 **Foundation & Infrastructure**
-- Monorepo structure (`apps/core_backend`, `apps/network_worker`, `apps/web_frontend`, `apps/sotp_agent`)
+- Monorepo structure (`apps/core_backend`, `apps/web_frontend`, `apps/sotp_agent`)
 - Full Docker Compose dev stack — PostgreSQL, TimescaleDB, Redis, Vault, Prometheus, Grafana, Celery worker + beat
 - Alembic migrations with separate branches for PostgreSQL and TimescaleDB (including hypertables)
 - DevContainers for backend, frontend, and DevOps profiles
@@ -317,7 +312,7 @@ Full API reference is at `http://localhost:8000/docs` when the stack is running,
 - Prometheus metrics exposed via `prometheus-fastapi-instrumentator`
 
 **Network Worker**
-- Standalone Celery service with isolated `network_worker` app
+- Celery worker and beat run from the backend image ([ADR-006](docs/adr/0006-one-image-for-api-worker-beat.md))
 - ICMP collector (`icmplib`) — async ping, writes `PingResult` to TimescaleDB
 - SNMP collector (`pysnmp`) — CPU, RAM, uptime, interface count via SNMPv3 USM
 - Celery Beat schedule — ICMP every 10 min (active) / every hour (all), SNMP every 60s
@@ -336,7 +331,7 @@ Full API reference is at `http://localhost:8000/docs` when the stack is running,
 - shadcn/ui Button and Table primitives
 
 **CI/CD**
-- GitHub Actions pipeline: `quality` (pre-commit) → `security` (Bandit + Safety) → `test` (pytest + ESLint) → `build` (Docker images for all three apps)
+- GitHub Actions pipeline: `quality` (pre-commit) → `security` (Bandit + Safety) → `test` (pytest + ESLint) → `build` (Docker images for the backend and frontend)
 - Separate `deploy-prod.yml` triggered on version tags — pushes to GitHub Container Registry + creates GitHub Release with auto-changelog
 - Reusable `discord_notifier.yml` with success / warning (no tests found) / failure states
 - Conventional Commits convention + PR template + Issue templates

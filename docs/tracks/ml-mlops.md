@@ -68,7 +68,7 @@ TimescaleDB (ping_results, snmp_*)      Loki (syslog, P5)
 | `model_name` / `model_version` | text | Which artifact produced the score |
 | `mode` | text | `shadow` or `active` |
 
-**Feature flag:** `ML_ENABLED=false` by default. With the flag off, nothing in `core_backend` or `network_worker` changes.
+**Feature flag:** `ML_ENABLED=false` by default. With the flag off, nothing in `core_backend` changes.
 
 ---
 

@@ -79,8 +79,7 @@
         "python.defaultInterpreterPath": "/usr/local/bin/python",
         "python.analysis.autoSearchPaths": true,
         "python.analysis.extraPaths": [
-          "/workspace/apps/core_backend",
-          "/workspace/apps/network_worker/src"
+          "/workspace/apps/core_backend"
         ],
 
         // Editor settings
@@ -171,7 +170,7 @@
   },
 
   // Commands to run after the container is created
-  "postCreateCommand": "pip install -r apps/core_backend/requirements.txt && pip install -r apps/network_worker/requirements.txt && (cd apps/web_frontend && npm install) && echo '✅ Dev container ready!'",
+  "postCreateCommand": "pip install -r apps/core_backend/requirements.txt && (cd apps/web_frontend && npm install) && echo '✅ Dev container ready!'",
 
   // Shutdown behavior
   "shutdownAction": "stopCompose",
