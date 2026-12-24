@@ -1,4 +1,4 @@
-// src/app/page.tsx
+// src/app/(dashboard)/page.tsx
 import Link from "next/link";
 import { FiGrid, FiBarChart2, FiFileText, FiAlertTriangle } from "react-icons/fi";
 
