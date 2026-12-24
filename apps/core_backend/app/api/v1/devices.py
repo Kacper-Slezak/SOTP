@@ -13,7 +13,8 @@ def get_device_service(session: SessionPG) -> DeviceService:
     return DeviceService(session)
 
 
-@router.get("/", response_model=PaginatedResponse[DeviceOut])
+@router.get("", response_model=PaginatedResponse[DeviceOut])
+@router.get("/", response_model=PaginatedResponse[DeviceOut], include_in_schema=False)
 async def list_devices(
     limit: int = Query(default=10, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -41,16 +42,17 @@ async def list_devices(
     return PaginatedResponse(items=items, total_count=total, limit=limit, offset=offset)
 
 
-@router.post("/", status_code=201)
+@router.post("", status_code=201, response_model=DeviceOut)
+@router.post("/", status_code=201, response_model=DeviceOut, include_in_schema=False)
 async def add_device(
     payload: DevicePut,
     service: DeviceService = Depends(get_device_service),
-    _: User = Depends(require_role([UserRole.ADMIN])),
+    _: User = Depends(require_role([UserRole.ADMIN, UserRole.OPERATOR])),
 ):
     return await service.create(payload.model_dump())
 
 
-@router.get("/{id}")
+@router.get("/{id}", response_model=DeviceOut)
 async def read_device(
     id: int,
     service: DeviceService = Depends(get_device_service),
@@ -63,14 +65,16 @@ async def read_device(
     return await service.get_by_id(id)
 
 
-@router.put("/{id}")
+@router.put("/{id}", response_model=DeviceOut)
 async def update_device(
     id: int,
     payload: DevicePut,
     service: DeviceService = Depends(get_device_service),
     _: User = Depends(require_role([UserRole.ADMIN, UserRole.OPERATOR])),
 ):
-    return await service.update(id, payload.model_dump())
+    # Responses hide the *_config fields, so a client that sends back what it
+    # read must not wipe them: only update what was sent.
+    return await service.update(id, payload.model_dump(exclude_unset=True))
 
 
 @router.delete("/{id}")

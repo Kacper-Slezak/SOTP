@@ -1,3 +1,4 @@
+from app.core.config import Config
 from app.core.security import (
     create_access_token,
     create_refresh_token,
@@ -36,6 +37,10 @@ async def login(payload: LoginRequest, session: SessionPG):
 
 @router.post("/register", status_code=201)
 async def register(payload: RegisterRequest, session: SessionPG):
+    if not Config.ALLOW_REGISTRATION:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Registration is disabled"
+        )
     result = await session.execute(select(User).where(User.email == payload.email))
     email_exists = result.scalar_one_or_none()
     if email_exists:
@@ -61,6 +66,10 @@ async def register(payload: RegisterRequest, session: SessionPG):
 async def refresh(payload: RefreshRequest, session: SessionPG):
     try:
         token_data = decode_access_token(payload.refresh_token)
+        if token_data.get("type") != "refresh":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token type"
+            )
         user_id = token_data.get("sub")
         if not user_id:
             raise HTTPException(
@@ -75,8 +84,6 @@ async def refresh(payload: RefreshRequest, session: SessionPG):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found"
         )
-    if token_data.get("type") != "refresh":
-        raise HTTPException(status_code=401, detail="Invalid token type")
     new_access_token = create_access_token(
         data={"sub": str(user.id), "role": user.role.value}
     )

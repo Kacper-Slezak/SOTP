@@ -63,20 +63,13 @@ target_metadata = get_target_metadata()
 
 
 # --- Function to get the correct database URL ---
-# --- Function to get the correct database URL ---
 def get_db_url():
+    # Never print the URL: it contains the password.
+    # Alembic needs a sync driver, replace asyncpg with psycopg2
     db_name = context.get_x_argument(as_dictionary=True).get("db")
     if db_name == "timescale":
-        print(
-            f"Using TimescaleDB URL: {Config.TIMESCALE_URL.replace('+asyncpg', '+psycopg2')}"
-        )
-        # Alembic needs a sync driver, replace asyncpg with psycopg2
         return Config.TIMESCALE_URL.replace("+asyncpg", "+psycopg2")
-    else:  # Default to postgres
-        print(
-            f"Using PostgreSQL URL: {Config.POSTGRES_URL.replace('+asyncpg', '+psycopg2')}"
-        )
-        return Config.POSTGRES_URL.replace("+asyncpg", "+psycopg2")
+    return Config.POSTGRES_URL.replace("+asyncpg", "+psycopg2")
 
 
 def run_migrations_offline() -> None:

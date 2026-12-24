@@ -43,6 +43,11 @@ def clean_db():
     asyncio.run(_clean())
 
 
+@pytest.fixture(autouse=True)
+def allow_registration(monkeypatch):
+    monkeypatch.setattr(Config, "ALLOW_REGISTRATION", True)
+
+
 @pytest.fixture
 def client():
     """Provides a synchronous test client."""
@@ -121,6 +126,19 @@ def test_register_invalid_data(client):
     assert response.status_code == 422
 
 
+def test_register_disabled_returns_403(client, monkeypatch):
+    monkeypatch.setattr(Config, "ALLOW_REGISTRATION", False)
+    response = client.post(
+        "/api/v1/auth/register",
+        json={
+            "name": "Test User",
+            "email": "test@example.com",
+            "password": "StrongPassword123!",
+        },
+    )
+    assert response.status_code == 403
+
+
 # --- Login Tests ---
 
 
@@ -196,6 +214,16 @@ def test_refresh_invalid_token(client):
         "/api/v1/auth/refresh", json={"refresh_token": "invalid_token"}
     )
     assert response.status_code == 401
+
+
+def test_users_me_never_returns_the_password_hash(client):
+    token = create_and_elevate_user(client, "test@example.com", "READONLY")
+    response = client.get(
+        "/api/v1/users/me", headers={"Authorization": f"Bearer {token}"}
+    )
+    assert response.status_code == 200
+    assert response.json()["email"] == "test@example.com"
+    assert "password_hash" not in response.json()
 
 
 # --- Endpoint Protection Tests ---

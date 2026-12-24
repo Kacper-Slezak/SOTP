@@ -2,6 +2,7 @@ from app.api.dependencies import get_current_user
 from app.api.v1.auth import router as auth_router
 from app.api.v1.devices import router as devices_router
 from app.api.v1.users import router as users_router
+from app.core.config import Config
 from app.utils.databases import create_postgres, create_redis, create_timescaledb
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -32,7 +33,7 @@ async def lifespan(app: FastAPI):
     await app.state.redis.close()
 
 
-app = FastAPI(lifespan=lifespan, debug=True)
+app = FastAPI(lifespan=lifespan, debug=Config.DEBUG)
 Instrumentator().instrument(app).expose(app)
 
 origins = [
