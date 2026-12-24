@@ -26,6 +26,11 @@ class Config:
     REDIS_DB = int(os.getenv("REDIS_DB", "0"))
     REDIS_URL = f"redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}"
 
+    # SNMPv3 (optional: without all three, the SNMP collector does nothing)
+    SNMP_USER = os.getenv("SNMP_USER")
+    SNMP_AUTH = os.getenv("SNMP_AUTH")
+    SNMP_PRIV = os.getenv("SNMP_PRIV")
+
     # Vault
     VAULT_ADDR = os.getenv("VAULT_ADDR", "http://vault:8200")
     VAULT_TOKEN = os.getenv("VAULT_TOKEN", "dev-token")

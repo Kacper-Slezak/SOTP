@@ -30,7 +30,7 @@ The v4 roadmap is organized into 9 sequential phases corresponding to GitHub mil
 **Foundation Completed ✅:**
 * **Authentication & RBAC:** JWT registration, login, refresh tokens, role-based dependency `require_role()` across device endpoints. Password hashing switched from passlib to native `bcrypt`.
 * **Device CRUD API:** Endpoints for list, get, create, update, and soft delete with pagination, sorting, and filtering (`limit`, `offset`, `sort_by`, `sort_order`). Unit and integration tests with mocked `AsyncSession` and `httpx.AsyncClient`.
-* **Multi-service Monorepo:** Structured as `apps/core_backend`, `apps/network_worker`, `apps/web_frontend`, and `apps/sotp_agent`.
+* **Multi-service Monorepo:** Structured as `apps/core_backend`, `apps/web_frontend`, and `apps/sotp_agent`.
 * **Docker Compose Dev Stack:** PostgreSQL, TimescaleDB, Redis, Vault, Prometheus, Grafana, Celery worker + beat.
 * **Database Migrations:** Dual-branch Alembic migrations supporting PostgreSQL relational tables and TimescaleDB hypertables (`ping_results`).
 * **Frontend App Shell:** Next.js 15 App Router layout, navigation, and `/devices/new` add-device page with IP validation.
@@ -80,8 +80,8 @@ The v4 roadmap is organized into 9 sequential phases corresponding to GitHub mil
 ### Step 1.1 — Network Worker Import Refactor
 * **Issue:** [#117](https://github.com/Kacper-Slezak/SOTP/issues/117) 🔴 *Critical*
 * **Branch:** `fix/117-worker-shared-imports`
-* Extract shared database sessions and models into an importable shared package or properly decouple `network_worker`.
-* Resolve `ModuleNotFoundError: No module named 'app.db'` so worker tests run standalone.
+* Move the collectors into `core_backend` (`app/worker/`), so the API, worker and beat share one image ([ADR-006](adr/0006-one-image-for-api-worker-beat.md)).
+* Worker tests run as part of the backend suite.
 
 ### Step 1.2 — Celery Worker & Beat Scheduling
 * **Issue:** [#104](https://github.com/Kacper-Slezak/SOTP/issues/104) 🔴 *Critical*
@@ -205,7 +205,7 @@ The v4 roadmap is organized into 9 sequential phases corresponding to GitHub mil
 ### Step 3.2 — Umbrella Helm Chart
 * **Issue:** [#75](https://github.com/Kacper-Slezak/SOTP/issues/75) 🔴 *Critical*
 * **Branch:** `k8s/75-helm-chart`
-* Create `infrastructure/helm/sotp/` packaging `core_backend`, `network_worker`, `celery_beat`, and `web_frontend`.
+* Create `infrastructure/helm/sotp/` packaging `core_backend` (API, worker and beat), and `web_frontend`.
 * Use Helm pre-install hooks for Alembic migration jobs.
 
 ### Step 3.3 — Traefik Ingress & TLS (cert-manager)

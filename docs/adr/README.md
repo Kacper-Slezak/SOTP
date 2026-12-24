@@ -12,3 +12,4 @@ ADR is never edited to change its decision — write a new one that supersedes i
 | [ADR-003](0003-celery-for-collectors.md) | Celery + Redis for network collectors | Accepted |
 | [ADR-004](0004-k3d-local-aws-terraform-plan-only.md) | K3d locally, AWS Terraform plan-only | Accepted |
 | [ADR-005](0005-gitops-repo-layout.md) | GitOps repository layout | Proposed |
+| [ADR-006](0006-one-image-for-api-worker-beat.md) | One image for API, worker and beat | Accepted |
