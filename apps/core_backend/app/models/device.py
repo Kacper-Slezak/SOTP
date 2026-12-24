@@ -1,4 +1,14 @@
-from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, func
+from sqlalchemy import (
+    JSON,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    func,
+    text,
+)
 from sqlalchemy import Boolean as Bool
 from sqlalchemy.orm import relationship
 
@@ -9,8 +19,8 @@ class Device(Base):
     __tablename__ = "devices"
 
     id = Column(Integer, primary_key=True, index=True)
-    name = Column(String, unique=True, index=True, nullable=False)
-    ip_address = Column(String, unique=True, index=True, nullable=False)
+    name = Column(String, nullable=False)
+    ip_address = Column(String, nullable=False)
     device_type = Column(String, nullable=False)
     vendor = Column(String, nullable=False)
     model = Column(String, nullable=False)
@@ -36,6 +46,22 @@ class Device(Base):
         "Alert", back_populates="device", cascade="all, delete-orphan"
     )
     # ping_results = relationship("PingResult", back_populates="device")
+
+    # Unique only among live rows, so a deleted device's name and IP can be reused
+    __table_args__ = (
+        Index(
+            "ix_devices_name",
+            "name",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+        Index(
+            "ix_devices_ip_address",
+            "ip_address",
+            unique=True,
+            postgresql_where=text("deleted_at IS NULL"),
+        ),
+    )
 
 
 class Credential(Base):

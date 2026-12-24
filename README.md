@@ -260,15 +260,15 @@ make clean          # Stop containers and delete all volumes (fresh start)
 All device endpoints require a Bearer token. The full flow:
 
 ```sh
-# 1. Register
+# 1. Register (only with ALLOW_REGISTRATION=true in .env, otherwise 403)
 curl -X POST http://localhost:8000/api/v1/auth/register \
   -H "Content-Type: application/json" \
-  -d '{"name": "Alice", "email": "alice@example.com", "password": "StrongPass1!"}'
+  -d '{"name": "Alice", "email": "alice@example.com", "password": "StrongPassword1!"}'
 
 # 2. Login
 curl -X POST http://localhost:8000/api/v1/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email": "alice@example.com", "password": "StrongPass1!"}'
+  -d '{"email": "alice@example.com", "password": "StrongPassword1!"}'
 # Returns: {"access_token": "...", "refresh_token": "..."}
 
 # 3. Use the token

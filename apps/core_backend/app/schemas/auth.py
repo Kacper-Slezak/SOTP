@@ -1,4 +1,18 @@
-from pydantic import BaseModel
+from typing import Annotated
+
+from pydantic import AfterValidator, BaseModel, Field
+
+BCRYPT_MAX_BYTES = 72
+
+
+def _fits_in_bcrypt(password: str) -> str:
+    # bcrypt silently ignores everything after 72 bytes
+    if len(password.encode()) > BCRYPT_MAX_BYTES:
+        raise ValueError(f"Password must be at most {BCRYPT_MAX_BYTES} bytes")
+    return password
+
+
+NewPassword = Annotated[str, Field(min_length=12), AfterValidator(_fits_in_bcrypt)]
 
 
 class TokenResponse(BaseModel):
@@ -15,7 +29,7 @@ class LoginRequest(BaseModel):
 class RegisterRequest(BaseModel):
     name: str
     email: str
-    password: str
+    password: NewPassword
 
 
 class RefreshRequest(BaseModel):

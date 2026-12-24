@@ -4,6 +4,7 @@ from enum import Enum
 from app.models.device import Device
 from fastapi import HTTPException
 from sqlalchemy import asc, desc, func, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 
@@ -60,14 +61,16 @@ class DeviceService:
     async def create(self, data: dict) -> Device:
         # Check for IP conflict
         exists = await self.session.execute(
-            select(Device).where(Device.ip_address == data["ip_address"])
+            select(Device).where(
+                Device.ip_address == data["ip_address"], Device.deleted_at.is_(None)
+            )
         )
         if exists.scalar_one_or_none():
             raise HTTPException(status_code=409, detail="IP address already exists")
 
         device = Device(**data)
         self.session.add(device)
-        await self.session.commit()
+        await self._commit_or_409()
         await self.session.refresh(device)
         return device
 
@@ -77,7 +80,9 @@ class DeviceService:
         # Check IP conflict with other devices
         conflict = await self.session.execute(
             select(Device).where(
-                Device.ip_address == data["ip_address"], Device.id != device_id
+                Device.ip_address == data["ip_address"],
+                Device.id != device_id,
+                Device.deleted_at.is_(None),
             )
         )
         if conflict.scalar_one_or_none():
@@ -86,8 +91,22 @@ class DeviceService:
         for key, value in data.items():
             setattr(device, key, value)
 
-        await self.session.commit()
+        await self._commit_or_409()
         return device
+
+    async def _commit_or_409(self) -> None:
+        """Commit, mapping a unique index violation to 409.
+
+        Covers duplicate names and two requests racing past the IP check.
+        """
+        try:
+            await self.session.commit()
+        except IntegrityError as exc:
+            await self.session.rollback()
+            raise HTTPException(
+                status_code=409,
+                detail="Device with this name or IP address already exists",
+            ) from exc
 
     async def soft_delete(self, device_id: int):
         stmt = (

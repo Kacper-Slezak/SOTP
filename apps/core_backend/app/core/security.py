@@ -4,6 +4,11 @@ import bcrypt
 from app.core.config import Config
 from jose import jwt
 
+if not Config.SECRET_KEY:
+    raise RuntimeError(
+        "SECRET_KEY is not set. Generate one with `openssl rand -hex 32`."
+    )
+
 SECRET_KEY = Config.SECRET_KEY
 ALGORITHM = Config.ALGORITHM
 ACCESS_TOKEN_EXPIRE_MINUTES = Config.ACCESS_TOKEN_EXPIRE_MINUTES
@@ -41,7 +46,7 @@ def decode_access_token(token: str) -> dict:
 
 def create_refresh_token(data: dict) -> str:
     """Create a JWT refresh token with a longer expiration time."""
-    exp = datetime.now() + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
+    exp = datetime.now(UTC) + timedelta(days=REFRESH_TOKEN_EXPIRE_DAYS)
     payload = data.copy()
     payload.update({"exp": exp, "type": "refresh"})
 

@@ -5,6 +5,10 @@ from dotenv import load_dotenv
 load_dotenv(override=True)
 
 
+def _env_flag(name: str) -> bool:
+    return os.getenv(name, "false").strip().lower() in {"1", "true", "yes"}
+
+
 class Config:
     # Postgres
     POSTGRES_USER = os.getenv("POSTGRES_USER")
@@ -35,9 +39,14 @@ class Config:
     VAULT_ADDR = os.getenv("VAULT_ADDR", "http://vault:8200")
     VAULT_TOKEN = os.getenv("VAULT_TOKEN", "dev-token")
 
+    # API
+    DEBUG = _env_flag("DEBUG")
+    ALLOW_REGISTRATION = _env_flag("ALLOW_REGISTRATION")
+
     # Tokens
 
-    SECRET_KEY = os.getenv("SECRET_KEY", "fake-secret")
+    # No default: app.core.security refuses to load without it
+    SECRET_KEY = os.getenv("SECRET_KEY")
     ALGORITHM = os.getenv("ALGORITHM", "HS256")
     ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", "30"))
     REFRESH_TOKEN_EXPIRE_DAYS = int(os.getenv("REFRESH_TOKEN_EXPIRE_DAYS", "7"))

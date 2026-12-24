@@ -42,6 +42,8 @@ class DeviceOut(BaseModel):
 
 
 class DevicePut(BaseModel):
+    model_config = {"extra": "forbid"}
+
     name: str
     ip_address: str
     device_type: str
@@ -53,4 +55,5 @@ class DevicePut(BaseModel):
     snmp_config: dict[str, Any] | None = None
     ssh_config: dict[str, Any] | None = None
     api_config: dict[str, Any] | None = None
-    credentials: DeviceCredentialsIn | None = None
+    # TODO(#49): restore when VaultService stores credentials
+    # credentials: DeviceCredentialsIn | None = None

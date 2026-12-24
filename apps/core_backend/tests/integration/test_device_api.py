@@ -222,13 +222,53 @@ class TestCreateDevice:
         svc.create.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_operator_forbidden(self, client):
+    async def test_operator_creates_201(self, client):
         svc = MagicMock(spec=["create"])
-        svc.create = AsyncMock()
+        svc.create = AsyncMock(return_value=_device())
         _as(OPERATOR)
         _svc(svc)
         r = await client.post("/api/v1/devices/", json=VALID)
+        assert r.status_code == 201
+
+    @pytest.mark.asyncio
+    async def test_auditor_forbidden(self, client):
+        svc = MagicMock(spec=["create"])
+        svc.create = AsyncMock()
+        _as(AUDITOR)
+        _svc(svc)
+        r = await client.post("/api/v1/devices/", json=VALID)
         assert r.status_code == 403
+
+    @pytest.mark.asyncio
+    async def test_credentials_rejected_422(self, client):
+        svc = MagicMock(spec=["create"])
+        svc.create = AsyncMock()
+        _as(ADMIN)
+        _svc(svc)
+        r = await client.post(
+            "/api/v1/devices/", json={**VALID, "credentials": {"ssh_password": "x"}}
+        )
+        assert r.status_code == 422
+        svc.create.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_no_trailing_slash_does_not_redirect(self, client):
+        svc = MagicMock(spec=["create", "get_all"])
+        svc.create = AsyncMock(return_value=_device())
+        svc.get_all = AsyncMock(return_value=([], 0))
+        _as(ADMIN)
+        _svc(svc)
+        assert (await client.get("/api/v1/devices")).status_code == 200
+        assert (await client.post("/api/v1/devices", json=VALID)).status_code == 201
+
+    @pytest.mark.asyncio
+    async def test_response_hides_configs(self, client):
+        svc = MagicMock(spec=["create"])
+        svc.create = AsyncMock(return_value=_device(snmp_config={"community": "x"}))
+        _as(ADMIN)
+        _svc(svc)
+        r = await client.post("/api/v1/devices", json=VALID)
+        assert not {"snmp_config", "ssh_config", "api_config"} & set(r.json())
 
     @pytest.mark.asyncio
     async def test_duplicate_ip_409(self, client):
@@ -268,6 +308,15 @@ class TestUpdateDevice:
         )
         assert r.status_code == 200
         assert r.json()["os_version"] == "IOS-XE 17.9"
+
+    @pytest.mark.asyncio
+    async def test_omitted_configs_are_not_overwritten(self, client):
+        svc = MagicMock(spec=["update"])
+        svc.update = AsyncMock(return_value=_device())
+        _as(ADMIN)
+        _svc(svc)
+        await client.put("/api/v1/devices/1", json=VALID)
+        svc.update.assert_awaited_once_with(1, VALID)
 
     @pytest.mark.asyncio
     async def test_operator_updates(self, client):
