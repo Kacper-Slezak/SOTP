@@ -61,7 +61,7 @@ test:
 # === Database Section ===
 seed:
 	@echo "Seeding database with demo data..."
-	$(DOCKER_COMPOSE_DEV) exec backend python scripts/seed-demo-data.py --clean
+	$(DOCKER_COMPOSE_DEV) exec -e PYTHONPATH=/workspace/apps/core_backend backend python /workspace/scripts/seed-demo-data.py
 
 # === Production & Deployment Section ===
 build:

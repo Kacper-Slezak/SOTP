@@ -1,211 +1,177 @@
+"""Seed the demo users, devices and metrics. Safe to run more than once.
+
+Run it with `make seed`, or by hand from a shell in the backend container:
+
+    PYTHONPATH=/workspace/apps/core_backend python /workspace/scripts/seed-demo-data.py
+
+SEED_ADMIN_PASSWORD is required. SEED_OPERATOR_PASSWORD is optional and adds an
+operator account. An existing account keeps its password.
+"""
+
 import asyncio
+import os
+import sys
 from datetime import UTC, datetime, timedelta
 
-from backend.app.models.device import Device
-from backend.app.models.metric import DeviceMetric
-from backend.app.models.user import User, UserRole
-from backend.app.utils.databases import create_postgres, create_timescaledb
-from sqlalchemy import insert, select
-from sqlalchemy.ext.asyncio import async_sessionmaker
+from app.core.security import hash_password
+from app.models.device import Device
+from app.models.metric import DeviceMetric
+from app.models.user import User, UserRole
+from app.utils.databases import create_postgres, create_timescaledb
+from sqlalchemy import insert, or_, select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-# Generate a proper password hash for "admin123"
-# You can change this password by running:
-# from passlib.context import CryptContext
-# pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
-# print(pwd_context.hash("your_password_here"))
-DEFAULT_PASSWORD_HASH = "$2b$12$LQv3c1yqBWVHxkd0LHAkCOYz6TtxMQJqhN8/LewY5OwGJ7C9qVYWS"  # Hash for "admin123"
+ADMIN_EMAIL = "admin@sotp.local"
+OPERATOR_EMAIL = "operator@sotp.local"
+METRICS_DEVICE = "Core-Router-01"
+
+# (name, ip_address, device_type, vendor, model, os_version, location, is_active)
+# Public resolvers answer ping, so they show as UP. 192.0.2.0/24 (TEST-NET-1) is
+# reserved for documentation and never answers, so those devices show as DOWN.
+DEVICES = [
+    (METRICS_DEVICE, "1.1.1.1", "router", "Cisco", "ISR 4331", "IOS-XE 17.6", "Server Room A", True),
+    ("Core-Router-02", "1.0.0.1", "router", "Cisco", "ISR 4331", "IOS-XE 17.6", "Server Room B", True),
+    ("Edge-Switch-01", "8.8.8.8", "switch", "Juniper", "EX4300", "Junos 20.4", "Floor 1, IDF", True),
+    ("Edge-Switch-02", "8.8.4.4", "switch", "Juniper", "EX4300", "Junos 20.4", "Floor 2, IDF", True),
+    ("Firewall-01", "9.9.9.9", "firewall", "Fortinet", "FortiGate 100F", "FortiOS 7.4", "Server Room A", True),
+    ("Firewall-02", "149.112.112.112", "firewall", "Fortinet", "FortiGate 100F", "FortiOS 7.4", "Server Room B", True),
+    ("Worker-Loopback", "127.0.0.1", "server", "Generic", "Container", "Debian 12", "Docker", True),
+    ("Linux-Server-Web", "192.0.2.10", "server", "Dell", "PowerEdge R650", "Ubuntu 22.04", "Data Center", True),
+    ("Linux-Server-DB", "192.0.2.11", "server", "Dell", "PowerEdge R650", "Ubuntu 22.04", "Data Center", True),
+    ("Old-Switch-99", "192.0.2.99", "switch", "Cisco", "Catalyst 2960", "IOS 15.2", "Storage", False),
+]  # fmt: skip
 
 
-async def seed_data():
-    """Initializes and seeds the PostgreSQL and TimescaleDB databases."""
+async def seed_user(
+    session: AsyncSession, email: str, name: str, role: UserRole, password: str
+) -> User:
+    user = await session.scalar(select(User).where(User.email == email))
+    if user:
+        print(f"User {email} already exists, password left unchanged")
+        return user
 
-    print("Initializing database engines...")
-    postgres_engine = create_postgres()
-    timescale_engine = create_timescaledb()
+    user = User(
+        email=email,
+        name=name,
+        password_hash=hash_password(password),
+        role=role,
+        is_active=True,
+    )
+    session.add(user)
+    await session.flush()
+    print(f"Created user {email} ({role.value})")
+    return user
 
-    SessionPG = async_sessionmaker(postgres_engine, expire_on_commit=False)
-    SessionTS = async_sessionmaker(timescale_engine, expire_on_commit=False)
 
-    async with SessionPG() as session_pg:
-        print("Connected to PostgreSQL.")
-
-        # --- 1. Create Default User (Admin) ---
-        # Check if user exists first
-        result = await session_pg.execute(
-            select(User).where(User.email == "admin@sotp.local")
+async def seed_devices(session: AsyncSession, created_by_id: int) -> None:
+    created = 0
+    for (
+        name,
+        ip_address,
+        device_type,
+        vendor,
+        model,
+        os_version,
+        location,
+        is_active,
+    ) in DEVICES:
+        # Deleted rows count as existing: do not bring back what a user removed
+        existing = await session.scalar(
+            select(Device.id)
+            .where(or_(Device.name == name, Device.ip_address == ip_address))
+            .limit(1)
         )
-        default_user = result.scalar_one_or_none()
-
-        if default_user:
-            print(f"User admin@sotp.local already exists (ID: {default_user.id})")
-        else:
-            default_user = User(
-                email="admin@sotp.local",
-                name="System Administrator",
-                password_hash=DEFAULT_PASSWORD_HASH,
-                role=UserRole.ADMIN,
-                is_active=True,
+        if existing:
+            continue
+        session.add(
+            Device(
+                name=name,
+                ip_address=ip_address,
+                device_type=device_type,
+                vendor=vendor,
+                model=model,
+                os_version=os_version,
+                location=location,
+                is_active=is_active,
+                created_by_id=created_by_id,
             )
-            session_pg.add(default_user)
-            await session_pg.commit()
-            await session_pg.refresh(default_user)
-            print(f"Created user: {default_user.email} (ID: {default_user.id})")
-
-        # --- 2. Create Demo Devices ---
-        if default_user:
-            demo_devices = [
-                Device(
-                    name="Core-Router-01",
-                    ip_address="192.168.1.1",
-                    device_type="router",
-                    vendor="Cisco",
-                    model="ISR 4331",
-                    os_version="IOS-XE 17.6",
-                    location="Server Room A",
-                    is_active=True,
-                    created_by_id=default_user.id,
-                    snmp_config='{"community": "public"}',
-                    ssh_config='{"username": "admin"}',
-                ),
-                Device(
-                    name="Edge-Switch-05",
-                    ip_address="10.0.0.5",
-                    device_type="switch",
-                    vendor="Juniper",
-                    model="EX4300",
-                    os_version="Junos 20.4",
-                    location="Floor 3, IDF",
-                    is_active=True,
-                    created_by_id=default_user.id,
-                ),
-                Device(
-                    name="Linux-Server-Web",
-                    ip_address="172.16.0.10",
-                    device_type="server",
-                    vendor="Dell",
-                    model="PowerEdge R650",
-                    os_version="Ubuntu 22.04",
-                    location="Data Center",
-                    is_active=False,  # Example of an inactive device
-                    created_by_id=default_user.id,
-                ),
-            ]
-
-            device_map = {}
-            for device in demo_devices:
-                # Check if device exists (by name or IP)
-                result = await session_pg.execute(
-                    select(Device).where(
-                        (Device.name == device.name)
-                        | (Device.ip_address == device.ip_address)
-                    )
-                )
-                existing_device = result.scalar_one_or_none()
-
-                if existing_device:
-                    device_map[device.name] = existing_device.id
-                    print(
-                        f"Device {device.name} already exists (ID: {existing_device.id})"
-                    )
-                else:
-                    session_pg.add(device)
-                    await session_pg.commit()
-                    await session_pg.refresh(device)
-                    device_map[device.name] = device.id
-                    print(f"Added device: {device.name} (ID: {device.id})")
-
-            # Get the router ID for metrics insertion
-            router_id = device_map.get("Core-Router-01")
-
-            if not router_id:
-                print(" WARNING: Core-Router-01 not found. Skipping metrics insertion.")
-                return
-
-    # --- 3. Insert Demo Metrics into TimescaleDB ---
-    async with SessionTS() as session_ts:
-        print("Connected to TimescaleDB.")
-
-        # Check if metrics already exist for this device
-        result = await session_ts.execute(
-            select(DeviceMetric).where(DeviceMetric.device_id == router_id).limit(1)
         )
-        existing_metrics = result.scalar_one_or_none()
+        created += 1
+    await session.flush()
+    print(f"Devices: {created} created, {len(DEVICES) - created} already there")
 
-        if existing_metrics:
-            print(
-                "Metrics for Core-Router-01 already exist. Skipping metrics insertion."
+
+async def seed_metrics(session: AsyncSession, device_id: int) -> None:
+    """Two hours of fake CPU and memory usage, one sample every 5 minutes."""
+    if await session.scalar(
+        select(DeviceMetric.device_id)
+        .where(DeviceMetric.device_id == device_id)
+        .limit(1)
+    ):
+        print(f"Metrics for {METRICS_DEVICE} already there")
+        return
+
+    now = datetime.now(UTC)
+    rows = []
+    for i in range(24):
+        time = now - timedelta(minutes=i * 5)
+        for metric_name, value in (
+            ("cpu_utilization", 50 + (i % 5) * 5 + i % 2),
+            ("memory_usage", 30 + (i % 3) * 3),
+        ):
+            rows.append(
+                {
+                    "time": time,
+                    "device_id": device_id,
+                    "metric_name": metric_name,
+                    "value": value,
+                }
             )
-        else:
-            metric_data = []
-            now = datetime.now(UTC)
+    await session.execute(insert(DeviceMetric), rows)
+    print(f"Inserted {len(rows)} metrics for {METRICS_DEVICE}")
 
-            # Generate 2 hours of fake CPU utilization data (every 5 minutes)
-            for i in range(24):  # 24 x 5 mins = 120 mins (2 hours)
-                time_point = now - timedelta(minutes=i * 5)
 
-                # Create a fake CPU load value (e.g., 50% to 75%)
-                cpu_value = 50 + (i % 5) * 5 + (i % 2)
+async def main() -> None:
+    admin_password = os.getenv("SEED_ADMIN_PASSWORD")
+    if not admin_password:
+        sys.exit("SEED_ADMIN_PASSWORD is not set. Add it to .env and run again.")
+    operator_password = os.getenv("SEED_OPERATOR_PASSWORD")
 
-                metric_data.append(
-                    {
-                        "time": time_point,
-                        "device_id": router_id,
-                        "metric_name": "cpu_utilization",
-                        "value": cpu_value,
-                    }
+    postgres = create_postgres()
+    timescale = create_timescaledb()
+    try:
+        async with async_sessionmaker(postgres).begin() as session:
+            admin = await seed_user(
+                session,
+                ADMIN_EMAIL,
+                "System Administrator",
+                UserRole.ADMIN,
+                admin_password,
+            )
+            if operator_password:
+                await seed_user(
+                    session,
+                    OPERATOR_EMAIL,
+                    "Network Operator",
+                    UserRole.OPERATOR,
+                    operator_password,
                 )
-
-                # Create a fake memory usage value (e.g., 30% to 40%)
-                memory_value = 30 + (i % 3) * 3
-
-                metric_data.append(
-                    {
-                        "time": time_point,
-                        "device_id": router_id,
-                        "metric_name": "memory_usage",
-                        "value": memory_value,
-                    }
+            await seed_devices(session, admin.id)
+            metrics_device_id = await session.scalar(
+                select(Device.id).where(
+                    Device.name == METRICS_DEVICE, Device.deleted_at.is_(None)
                 )
+            )
 
-            if metric_data:
-                await session_ts.execute(insert(DeviceMetric), metric_data)
-                await session_ts.commit()
-                print(
-                    f"Inserted {len(metric_data)} historical metrics for Core-Router-01."
-                )
+        if metrics_device_id:
+            async with async_sessionmaker(timescale).begin() as session:
+                await seed_metrics(session, metrics_device_id)
+    finally:
+        await postgres.dispose()
+        await timescale.dispose()
 
-        print("\n Seeding complete!")
-        print("\n Default credentials:")
-        print("   Email: admin@sotp.local")
-        print("   Password: admin123")
-
-
-async def main():
-    """Wrapper function to run the async seeding function."""
-    # Ensure .env variables are loaded
-    from dotenv import load_dotenv
-
-    load_dotenv(override=True)
-
-    await seed_data()
+    print(f"Done. Log in as {ADMIN_EMAIL} with SEED_ADMIN_PASSWORD from .env.")
 
 
 if __name__ == "__main__":
-    # Ensure that running directly works as expected
-    try:
-        asyncio.run(main())
-    except ImportError:
-        print(
-            r"\ ERROR: This script requires the backend dependencies to be installed."
-        )
-        print(
-            "   Try running 'pip install -r backend/requirements.txt' in your environment or use 'make test' for container execution."
-        )
-    except Exception as e:
-        print(rf"\ A critical error occurred during seeding: {e}")
-        print(
-            "   Ensure your Docker containers (postgres, timescale) are running and healthy. You can run: 'make dev'"
-        )
-        import traceback
-
-        traceback.print_exc()
+    asyncio.run(main())
